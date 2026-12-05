@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>GreenOps - teste de camera</title>
+<style>
+  body { font-family: -apple-system, Helvetica, Arial, sans-serif; margin: 12px; background: #111; color: #eee; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  video, img { width: 100%; max-width: 640px; background: #000; display: block; margin: 8px 0; }
+  button, select { font-size: 16px; padding: 10px 14px; margin: 4px 4px 4px 0; border-radius: 6px; border: 0; }
+  button { background: #2e7d32; color: #fff; }
+  button.sec { background: #555; }
+  #log { font-size: 13px; white-space: pre-wrap; color: #bbb; }
+</style>
+</head>
+<body>
+<h1>GreenOps: teste de câmera (iOS 12)</h1>
+
+<button id="btnAbrir">1. Abrir câmera traseira</button>
+<button id="btnFrontal" class="sec">Usar frontal</button>
+<video id="video" autoplay playsinline muted></video>
+
+<button id="btnFoto">2. Tirar foto</button>
+<select id="intervalo">
+  <option value="0">Automático: desligado</option>
+  <option value="10">a cada 10 s (teste)</option>
+  <option value="60">a cada 1 min</option>
+  <option value="3600">a cada 1 h</option>
+</select>
+
+<p id="log">Toque em "Abrir câmera traseira".</p>
+<img id="foto" alt="">
+<p style="font-size:13px;color:#888">Para salvar a foto no teste: segure o dedo sobre ela e escolha "Salvar imagem". Na versão final, a foto vai direto para o servidor.</p>
+
+<script>
+var video = document.getElementById('video');
+var log = document.getElementById('log');
+var foto = document.getElementById('foto');
+var stream = null;
+var timer = null;
+var contador = 0;
+
+function escreve(msg) { log.textContent = msg; }
+
+function abrir(modo) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    escreve('Este navegador não liberou a câmera. A página precisa estar em HTTPS.');
+    return;
+  }
+  if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); }
+  var restricoes = {
+    audio: false,
+    video: {
+      facingMode: { ideal: modo },
+      width: { ideal: 1920 },
+      height: { ideal: 1080 }
+    }
+  };
+  navigator.mediaDevices.getUserMedia(restricoes).then(function (s) {
+    stream = s;
+    video.srcObject = s;
+    video.onloadedmetadata = function () {
+      video.play();
+      var ajustes = s.getVideoTracks()[0].getSettings ? s.getVideoTracks()[0].getSettings() : {};
+      escreve('Câmera aberta (' + (ajustes.facingMode || modo) + '). Resolução: ' +
+        video.videoWidth + ' x ' + video.videoHeight);
+    };
+  }).catch(function (e) {
+    escreve('Erro ao abrir a câmera: ' + e.name + ' - ' + e.message);
+  });
+}
+
+function doisDigitos(n) { return (n < 10 ? '0' : '') + n; }
+
+function carimbo(d) {
+  return d.getFullYear() + '-' + doisDigitos(d.getMonth() + 1) + '-' + doisDigitos(d.getDate()) +
+    ' ' + doisDigitos(d.getHours()) + ':' + doisDigitos(d.getMinutes()) + ':' + doisDigitos(d.getSeconds());
+}
+
+function tirarFoto() {
+  if (!stream || !video.videoWidth) { escreve('Abra a câmera primeiro.'); return; }
+  var c = document.createElement('canvas');
+  c.width = video.videoWidth;
+  c.height = video.videoHeight;
+  var ctx = c.getContext('2d');
+  ctx.drawImage(video, 0, 0, c.width, c.height);
+  var texto = 'GreenOps ' + carimbo(new Date());
+  var tam = Math.max(16, Math.round(c.width / 40));
+  ctx.font = tam + 'px Helvetica, Arial, sans-serif';
+  var larg = ctx.measureText(texto).width;
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(8, c.height - tam - 20, larg + 16, tam + 12);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(texto, 16, c.height - 14);
+  foto.src = c.toDataURL('image/jpeg', 0.85);
+  contador++;
+  escreve('Foto ' + contador + ' tirada: ' + c.width + ' x ' + c.height + ' em ' + carimbo(new Date()));
+}
+
+document.getElementById('btnAbrir').onclick = function () { abrir('environment'); };
+document.getElementById('btnFrontal').onclick = function () { abrir('user'); };
+document.getElementById('btnFoto').onclick = tirarFoto;
+document.getElementById('intervalo').onchange = function () {
+  if (timer) { clearInterval(timer); timer = null; }
+  var seg = parseInt(this.value, 10);
+  if (seg > 0) {
+    timer = setInterval(tirarFoto, seg * 1000);
+    escreve('Modo automático: uma foto a cada ' + seg + ' s.');
+  }
+};
+</script>
+</body>
+</html>
